@@ -31,23 +31,30 @@ jobs:
         with:
           channel: stable
       - run: flutter create --platforms=android --org com.command --project-name command_app .
-      - name: Add screen protection (Android)
+      - name: Add screen protection and screenshot detection (Android)
         run: |
           F=$(find android/app/src/main -name MainActivity.kt | head -n 1)
           PKG=$(grep -m1 '^package' "$F")
           printf '%s\n\n' "$PKG" > "$F"
           cat >> "$F" <<'EOF'
+          import android.app.Activity
+          import android.os.Build
           import android.view.WindowManager
           import io.flutter.embedding.android.FlutterActivity
           import io.flutter.embedding.engine.FlutterEngine
           import io.flutter.plugin.common.MethodChannel
 
           class MainActivity : FlutterActivity() {
+              private var channel: MethodChannel? = null
+              private var captureCallback: Activity.ScreenCaptureCallback? = null
+
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                   super.configureFlutterEngine(flutterEngine)
-                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/screen")
-                      .setMethodCallHandler { call, result ->
-                          if (call.method == "setSecure") {
+                  val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/screen")
+                  channel = ch
+                  ch.setMethodCallHandler { call, result ->
+                      when (call.method) {
+                          "setSecure" -> {
                               val secure = call.argument<Boolean>("secure") ?: true
                               runOnUiThread {
                                   if (secure) {
@@ -57,14 +64,38 @@ jobs:
                                   }
                               }
                               result.success(null)
-                          } else {
-                              result.notImplemented()
                           }
+                          "supportsDetection" -> result.success(Build.VERSION.SDK_INT >= 34)
+                          "watchScreenshots" -> {
+                              val on = call.argument<Boolean>("on") ?: false
+                              setWatch(on)
+                              result.success(null)
+                          }
+                          else -> result.notImplemented()
                       }
+                  }
+              }
+
+              private fun setWatch(on: Boolean) {
+                  if (Build.VERSION.SDK_INT < 34) return
+                  if (on && captureCallback == null) {
+                      val cb = Activity.ScreenCaptureCallback {
+                          channel?.invokeMethod("onScreenshot", null)
+                      }
+                      captureCallback = cb
+                      registerScreenCaptureCallback(mainExecutor, cb)
+                  } else if (!on && captureCallback != null) {
+                      unregisterScreenCaptureCallback(captureCallback!!)
+                      captureCallback = null
+                  }
               }
           }
           EOF
           cat "$F"
+      - name: Add screenshot-detection permission
+        run: |
+          sed -i 's#<application#<uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          grep -n "DETECT_SCREEN_CAPTURE" android/app/src/main/AndroidManifest.xml
       - name: Raise minSdk for Firebase
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = maxOf(flutter.minSdkVersion, 24)/' android/app/build.gradle.kts || true
       - name: Disable lint on release build
