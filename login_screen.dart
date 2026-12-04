@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:command_app/core/theme.dart';
 import 'package:command_app/core/widgets.dart';
 
+enum _Mode { login, signup }
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -11,95 +13,114 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _phone = TextEditingController();
-  final _code = TextEditingController();
-  String? _verificationId;
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  _Mode _mode = _Mode.login;
   bool _loading = false;
+  bool _hide = true;
   String? _error;
+  String? _info;
 
   @override
   void dispose() {
-    _phone.dispose();
-    _code.dispose();
+    _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
+  bool _validEmail(String v) =>
+      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v);
+
   String _message(FirebaseAuthException e) {
     switch (e.code) {
-      case 'invalid-phone-number':
-        return 'رقم الهاتف غير صحيح';
-      case 'invalid-verification-code':
-        return 'رمز التحقق غير صحيح';
+      case 'invalid-email':
+        return 'البريد الإلكتروني غير صحيح';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'البريد أو كلمة المرور غير صحيحة';
+      case 'email-already-in-use':
+        return 'هذا البريد مسجل مسبقاً، سجّل الدخول بدلاً من ذلك';
+      case 'weak-password':
+        return 'كلمة المرور ضعيفة';
       case 'too-many-requests':
         return 'محاولات كثيرة، حاول لاحقاً';
       case 'network-request-failed':
         return 'لا يوجد اتصال بالإنترنت';
+      case 'operation-not-allowed':
+        return 'تسجيل الدخول بالبريد غير مفعّل في Firebase';
       default:
-        return 'تعذر تسجيل الدخول (${e.code})\n${e.message ?? ''}';
+        return 'تعذر العملية (${e.code})\n${e.message ?? ''}';
     }
   }
 
-  Future<void> _sendCode() async {
-    final phone = _phone.text.replaceAll(RegExp(r'[\s\-]'), '');
-    if (!phone.startsWith('+') || phone.length < 8) {
-      setState(() => _error = 'اكتب الرقم مع رمز الدولة، مثل +963...');
+  Future<void> _submit() async {
+    final email = _email.text.trim().toLowerCase();
+    final pass = _password.text;
+    if (!_validEmail(email)) {
+      setState(() {
+        _error = 'اكتب بريداً إلكترونياً صحيحاً';
+        _info = null;
+      });
+      return;
+    }
+    if (pass.length < 8) {
+      setState(() {
+        _error = 'كلمة المرور يجب ألا تقل عن 8 أحرف';
+        _info = null;
+      });
       return;
     }
     setState(() {
       _loading = true;
       _error = null;
+      _info = null;
     });
-    await FirebaseAuth.instance.verifyPhoneNumber(
-      phoneNumber: phone,
-      timeout: const Duration(seconds: 60),
-      verificationCompleted: (cred) async {
-        try {
-          await FirebaseAuth.instance.signInWithCredential(cred);
-        } catch (_) {}
-      },
-      verificationFailed: (e) {
-        if (!mounted) return;
-        setState(() {
-          _loading = false;
-          _error = _message(e);
-        });
-      },
-      codeSent: (id, token) {
-        if (!mounted) return;
-        setState(() {
-          _verificationId = id;
-          _loading = false;
-        });
-      },
-      codeAutoRetrievalTimeout: (id) {
-        _verificationId = id;
-      },
-    );
+    try {
+      if (_mode == _Mode.signup) {
+        final cred = await FirebaseAuth.instance
+            .createUserWithEmailAndPassword(email: email, password: pass);
+        await cred.user?.sendEmailVerification();
+      } else {
+        await FirebaseAuth.instance
+            .signInWithEmailAndPassword(email: email, password: pass);
+      }
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = _message(e));
+    }
+    if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _confirm() async {
-    final id = _verificationId;
-    if (id == null) return;
+  Future<void> _reset() async {
+    final email = _email.text.trim().toLowerCase();
+    if (!_validEmail(email)) {
+      setState(() {
+        _error = 'اكتب بريدك في الخانة أولاً';
+        _info = null;
+      });
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
+      _info = null;
     });
     try {
-      final cred = PhoneAuthProvider.credential(
-          verificationId: id, smsCode: _code.text.trim());
-      await FirebaseAuth.instance.signInWithCredential(cred);
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      if (mounted) {
+        setState(() => _info =
+            'إن كان البريد مسجلاً فقد أُرسل إليه رابط إعادة تعيين كلمة المرور');
+      }
     } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = _message(e);
-      });
+      if (mounted) setState(() => _error = _message(e));
     }
+    if (mounted) setState(() => _loading = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final codeStage = _verificationId != null;
+    final signup = _mode == _Mode.signup;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -109,27 +130,34 @@ class _LoginScreenState extends State<LoginScreen> {
               children: [
                 const Logo(size: 140),
                 const SizedBox(height: 16),
-                Text('الدخول متاح للأرقام المدعوة فقط',
+                Text('الدخول متاح للبريد المدعو فقط',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: mutedOf(context))),
                 const SizedBox(height: 28),
-                if (!codeStage)
-                  TextField(
-                    controller: _phone,
-                    keyboardType: TextInputType.phone,
-                    textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(
-                        labelText: 'رقم الهاتف', hintText: '+963 ...'),
-                  )
-                else
-                  TextField(
-                    controller: _code,
-                    keyboardType: TextInputType.number,
-                    textDirection: TextDirection.ltr,
-                    maxLength: 6,
-                    decoration: const InputDecoration(
-                        labelText: 'رمز التحقق', counterText: ''),
+                TextField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  textDirection: TextDirection.ltr,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                      labelText: 'البريد الإلكتروني',
+                      hintText: 'name@example.com'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _password,
+                  obscureText: _hide,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    labelText: 'كلمة المرور',
+                    suffixIcon: IconButton(
+                      tooltip: 'إظهار/إخفاء',
+                      icon: Icon(
+                          _hide ? Icons.visibility : Icons.visibility_off),
+                      onPressed: () => setState(() => _hide = !_hide),
+                    ),
                   ),
+                ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Text(_error!,
@@ -137,34 +165,45 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.error)),
                 ],
+                if (_info != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_info!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: accentOf(context))),
+                ],
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   height: 52,
                   child: FilledButton(
-                    onPressed: _loading
-                        ? null
-                        : (codeStage ? _confirm : _sendCode),
+                    onPressed: _loading ? null : _submit,
                     child: _loading
                         ? const SizedBox(
                             width: 22,
                             height: 22,
                             child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(codeStage ? 'تأكيد' : 'إرسال رمز التحقق'),
+                        : Text(signup ? 'إنشاء حساب' : 'تسجيل الدخول'),
                   ),
                 ),
-                if (codeStage)
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _loading
+                      ? null
+                      : () => setState(() {
+                            _mode = signup ? _Mode.login : _Mode.signup;
+                            _error = null;
+                            _info = null;
+                          }),
+                  child: Text(signup
+                      ? 'لدي حساب، تسجيل الدخول'
+                      : 'أول مرة؟ إنشاء حساب بدعوة'),
+                ),
+                if (!signup)
                   TextButton(
-                    onPressed: _loading
-                        ? null
-                        : () => setState(() {
-                              _verificationId = null;
-                              _code.clear();
-                              _error = null;
-                            }),
-                    child: const Text('تغيير الرقم'),
+                    onPressed: _loading ? null : _reset,
+                    child: const Text('نسيت كلمة المرور؟'),
                   ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
                 Text('للتواصل الإداري والعام غير الحساس فقط',
                     style: TextStyle(fontSize: 12, color: mutedOf(context))),
               ],

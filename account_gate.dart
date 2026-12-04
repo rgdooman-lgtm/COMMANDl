@@ -6,10 +6,15 @@ import 'package:command_app/core/theme.dart';
 import 'package:command_app/features/auth/login_screen.dart';
 import 'package:command_app/features/home/home_screen.dart';
 
-/// يقرر أي شاشة تظهر: الدخول، أو التسجيل، أو الانتظار، أو الرئيسية.
-class AuthGate extends StatelessWidget {
+/// يقرر أي شاشة تظهر: الدخول، التحقق من البريد، التسجيل، الانتظار، أو الرئيسية.
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
@@ -18,9 +23,16 @@ class AuthGate extends StatelessWidget {
         if (snap.connectionState == ConnectionState.waiting) {
           return const _Loading();
         }
-        final user = snap.data;
-        if (user == null) return const LoginScreen();
-        return AccountGate(firebaseUser: user);
+        final stale = snap.data;
+        if (stale == null) return const LoginScreen();
+        final user = FirebaseAuth.instance.currentUser ?? stale;
+        if (!user.emailVerified) {
+          return VerifyEmailScreen(
+            user: user,
+            onVerified: () => setState(() {}),
+          );
+        }
+        return AccountGate(key: ValueKey(user.uid), firebaseUser: user);
       },
     );
   }
@@ -67,6 +79,122 @@ class _Notice extends StatelessWidget {
                 ],
                 const SizedBox(height: 24),
                 OutlinedButton(
+                  onPressed: () => signOutAndReset(context),
+                  child: const Text('تسجيل الخروج'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// شاشة طلب التحقق من البريد الإلكتروني.
+class VerifyEmailScreen extends StatefulWidget {
+  final User user;
+  final VoidCallback onVerified;
+  const VerifyEmailScreen(
+      {super.key, required this.user, required this.onVerified});
+
+  @override
+  State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
+}
+
+class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
+  bool _busy = false;
+  String? _info;
+
+  Future<void> _check() async {
+    setState(() {
+      _busy = true;
+      _info = null;
+    });
+    try {
+      await widget.user.reload();
+      final cur = FirebaseAuth.instance.currentUser;
+      if (cur != null && cur.emailVerified) {
+        await cur.getIdToken(true);
+        widget.onVerified();
+        return;
+      }
+      if (mounted) {
+        setState(() =>
+            _info = 'لم يتم التحقق بعد. افتح الرابط في بريدك ثم أعد المحاولة.');
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) setState(() => _info = 'تعذر التحقق (${e.code})');
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _resend() async {
+    setState(() {
+      _busy = true;
+      _info = null;
+    });
+    try {
+      await widget.user.sendEmailVerification();
+      if (mounted) setState(() => _info = 'أُعيد إرسال رسالة التحقق');
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        setState(() => _info = e.code == 'too-many-requests'
+            ? 'محاولات كثيرة، انتظر قليلاً'
+            : 'تعذر الإرسال (${e.code})');
+      }
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              children: [
+                Icon(Icons.mark_email_unread,
+                    size: 64, color: accentOf(context)),
+                const SizedBox(height: 16),
+                const Text('تحقق من بريدك الإلكتروني',
+                    textAlign: TextAlign.center,
+                    style:
+                        TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Text('أرسلنا رابط التحقق إلى:',
+                    style: TextStyle(color: mutedOf(context))),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(widget.user.email ?? ''),
+                ),
+                const SizedBox(height: 8),
+                Text('افتح الرابط من بريدك (وتفقّد البريد غير الهام)، ثم اضغط الزر.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: mutedOf(context))),
+                if (_info != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_info!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: accentOf(context))),
+                ],
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: FilledButton(
+                    onPressed: _busy ? null : _check,
+                    child: const Text('تحققتُ من بريدي'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _busy ? null : _resend,
+                  child: const Text('إعادة إرسال الرسالة'),
+                ),
+                TextButton(
                   onPressed: () => signOutAndReset(context),
                   child: const Text('تسجيل الخروج'),
                 ),
@@ -142,7 +270,7 @@ class _AccountGateState extends State<AccountGate> {
   }
 }
 
-/// ينشئ سجل المستخدم عند أول دخول، بشرط وجود دعوة لرقمه.
+/// ينشئ سجل المستخدم عند أول دخول، بشرط وجود دعوة لبريده.
 class _Register extends StatefulWidget {
   final User firebaseUser;
   const _Register({required this.firebaseUser});
@@ -163,21 +291,21 @@ class _RegisterState extends State<_Register> {
 
   Future<void> _register() async {
     final fu = widget.firebaseUser;
-    final phone = fu.phoneNumber;
-    if (phone == null) {
+    final email = fu.email?.toLowerCase();
+    if (email == null) {
       setState(() => _notInvited = true);
       return;
     }
     try {
       final db = FirebaseFirestore.instance;
-      final invite = await db.collection('invites').doc(phone).get();
+      final invite = await db.collection('invites').doc(email).get();
       if (!invite.exists) {
         if (mounted) setState(() => _notInvited = true);
         return;
       }
       final role = (invite.data()?['role'] ?? 'member') as String;
       await db.collection('users').doc(fu.uid).set({
-        'phone': phone,
+        'email': email,
         'name': '',
         'role': role,
         'status': role == 'admin' ? 'active' : 'pending',
@@ -199,8 +327,8 @@ class _RegisterState extends State<_Register> {
     if (_notInvited) {
       return _Notice(
         icon: Icons.lock_outline,
-        title: 'هذا الرقم غير مدعو',
-        detail: widget.firebaseUser.phoneNumber,
+        title: 'هذا البريد غير مدعو',
+        detail: widget.firebaseUser.email,
       );
     }
     return const _Loading();

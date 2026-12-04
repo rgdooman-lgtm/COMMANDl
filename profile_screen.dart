@@ -81,7 +81,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Center(
                 child: Directionality(
                   textDirection: TextDirection.ltr,
-                  child: Text(user.phone,
+                  child: Text(user.email,
                       style: TextStyle(color: mutedOf(context))),
                 ),
               ),

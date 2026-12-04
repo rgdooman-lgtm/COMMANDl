@@ -48,7 +48,7 @@ class AdminUsersScreen extends StatelessWidget {
                     subtitle: Directionality(
                       textDirection: TextDirection.ltr,
                       child: Text(
-                          '${u.phone} · ${statusLabel(u.status)} · ${u.role}',
+                          '${u.email} · ${statusLabel(u.status)} · ${u.role}',
                           style: TextStyle(color: mutedOf(context))),
                     ),
                     trailing: d.id == myUid

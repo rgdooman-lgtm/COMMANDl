@@ -16,10 +16,10 @@ class AdminScreen extends StatelessWidget {
         title: const Text('إنشاء دعوة'),
         content: TextField(
           controller: controller,
-          keyboardType: TextInputType.phone,
+          keyboardType: TextInputType.emailAddress,
           textDirection: TextDirection.ltr,
           decoration: const InputDecoration(
-              labelText: 'رقم الهاتف', hintText: '+963 ...'),
+              labelText: 'البريد الإلكتروني', hintText: 'name@example.com'),
         ),
         actions: [
           TextButton(
@@ -33,21 +33,22 @@ class AdminScreen extends StatelessWidget {
     );
     controller.dispose();
     if (input == null) return;
-    final phone = input.replaceAll(RegExp(r'[\s\-]'), '');
-    if (!phone.startsWith('+') || phone.length < 8) {
-      messenger.showSnackBar(const SnackBar(
-          content: Text('اكتب الرقم مع رمز الدولة، مثل +963...')));
+    final email = input.trim().toLowerCase();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      messenger.showSnackBar(
+          const SnackBar(content: Text('البريد الإلكتروني غير صحيح')));
       return;
     }
     try {
-      await FirebaseFirestore.instance.collection('invites').doc(phone).set({
+      await FirebaseFirestore.instance.collection('invites').doc(email).set({
         'role': 'member',
         'createdBy': FirebaseAuth.instance.currentUser?.uid,
         'createdAt': FieldValue.serverTimestamp(),
       });
       messenger.showSnackBar(const SnackBar(content: Text('تم إنشاء الدعوة')));
     } on FirebaseException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('تعذر الإنشاء (${e.code})')));
+      messenger
+          .showSnackBar(SnackBar(content: Text('تعذر الإنشاء (${e.code})')));
     }
   }
 

@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 /// بيانات المستخدم المخزنة في Firestore (مجموعة users).
 class AppUser {
   final String uid;
-  final String phone;
+  final String email;
   final String name;
   final String role; // admin | member
   final String status; // active | pending | suspended
 
   const AppUser({
     required this.uid,
-    required this.phone,
+    required this.email,
     required this.name,
     required this.role,
     required this.status,
@@ -20,7 +20,7 @@ class AppUser {
   factory AppUser.fromMap(String uid, Map<String, dynamic> d) {
     return AppUser(
       uid: uid,
-      phone: (d['phone'] ?? '') as String,
+      email: (d['email'] ?? '') as String,
       name: (d['name'] ?? '') as String,
       role: (d['role'] ?? 'member') as String,
       status: (d['status'] ?? 'pending') as String,
