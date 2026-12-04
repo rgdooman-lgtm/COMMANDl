@@ -19,6 +19,10 @@ jobs:
           mv logo.jpg assets/logo.jpg
           which convert || (sudo apt-get update && sudo apt-get install -y imagemagick)
           convert assets/logo.jpg -resize 1024x1024 assets/icon.png
+      - name: Use fixed debug key
+        run: |
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
