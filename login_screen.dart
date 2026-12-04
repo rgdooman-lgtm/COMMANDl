@@ -35,7 +35,7 @@ class _LoginScreenState extends State<LoginScreen> {
       case 'network-request-failed':
         return 'لا يوجد اتصال بالإنترنت';
       default:
-        return 'تعذر تسجيل الدخول (${e.code})';
+        return 'تعذر تسجيل الدخول (${e.code})\n${e.message ?? ''}';
     }
   }
 
