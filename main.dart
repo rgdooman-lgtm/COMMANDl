@@ -1,8 +1,14 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:command_app/core/theme.dart';
-import 'package:command_app/features/auth/login_screen.dart';
+import 'package:command_app/features/auth/account_gate.dart';
+import 'package:command_app/firebase_options.dart';
 
-void main() => runApp(const CommandApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: firebaseOptions);
+  runApp(const CommandApp());
+}
 
 class CommandApp extends StatelessWidget {
   const CommandApp({super.key});
@@ -20,7 +26,7 @@ class CommandApp extends StatelessWidget {
           themeMode: mode,
           builder: (context, child) =>
               Directionality(textDirection: TextDirection.rtl, child: child!),
-          home: const LoginScreen(),
+          home: const AuthGate(),
         );
       },
     );

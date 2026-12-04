@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:command_app/core/app_user.dart';
 import 'package:command_app/core/theme.dart';
 import 'package:command_app/core/widgets.dart';
 import 'package:command_app/features/chat/chat_screen.dart';
@@ -6,7 +7,8 @@ import 'package:command_app/features/profile/profile_screen.dart';
 import 'package:command_app/features/settings/settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final AppUser user;
+  const HomeScreen({super.key, required this.user});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -24,7 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case 2:
         return const _GroupsTab();
       default:
-        return const SettingsTab();
+        return SettingsTab(user: widget.user);
     }
   }
 
@@ -69,7 +71,8 @@ class _HomeScreenState extends State<HomeScreen> {
             tooltip: 'الملف الشخصي',
             icon: const Icon(Icons.account_circle_outlined),
             onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ProfileScreen())),
+                MaterialPageRoute(
+                builder: (_) => ProfileScreen(user: widget.user))),
           ),
         ],
       ),

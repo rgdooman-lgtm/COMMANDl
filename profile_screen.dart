@@ -1,20 +1,30 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:command_app/core/app_user.dart';
 import 'package:command_app/core/theme.dart';
 import 'package:command_app/core/widgets.dart';
-import 'package:command_app/features/auth/login_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  final AppUser user;
+  const ProfileScreen({super.key, required this.user});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  String _name = 'اسم المستخدم';
+  late final DocumentReference<Map<String, dynamic>> _ref;
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>> _stream;
 
-  Future<void> _editName() async {
-    final controller = TextEditingController(text: _name);
+  @override
+  void initState() {
+    super.initState();
+    _ref = FirebaseFirestore.instance.collection('users').doc(widget.user.uid);
+    _stream = _ref.snapshots();
+  }
+
+  Future<void> _editName(String current) async {
+    final controller = TextEditingController(text: current);
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -31,61 +41,80 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
     controller.dispose();
-    if (result != null && result.isNotEmpty) {
-      setState(() => _name = result);
+    if (result == null || result.isEmpty) return;
+    try {
+      await _ref.update({'name': result});
+    } on FirebaseException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('تعذر الحفظ (${e.code})')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('الملف الشخصي')),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 24),
-        children: [
-          const Center(
-            child: CircleAvatar(
-              radius: 48,
-              backgroundColor: AppColors.olive,
-              child: Icon(Icons.person, size: 56, color: Colors.white),
-            ),
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _stream,
+      builder: (context, snap) {
+        final data = snap.data?.data();
+        final user =
+            data == null ? widget.user : AppUser.fromMap(widget.user.uid, data);
+        return Scaffold(
+          appBar: AppBar(title: const Text('الملف الشخصي')),
+          body: ListView(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            children: [
+              const Center(
+                child: CircleAvatar(
+                  radius: 48,
+                  backgroundColor: AppColors.olive,
+                  child: Icon(Icons.person, size: 56, color: Colors.white),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Center(
+                child: Text(user.displayName,
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(height: 4),
+              Center(
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(user.phone,
+                      style: TextStyle(color: mutedOf(context))),
+                ),
+              ),
+              const SizedBox(height: 24),
+              ListTile(
+                leading: Icon(Icons.edit, color: accentOf(context)),
+                title: const Text('تعديل الاسم'),
+                onTap: () => _editName(user.name),
+              ),
+              ListTile(
+                leading: Icon(Icons.photo_camera, color: accentOf(context)),
+                title: const Text('تغيير الصورة'),
+                onTap: () => showSoon(context),
+              ),
+              ListTile(
+                leading: Icon(Icons.privacy_tip, color: accentOf(context)),
+                title: const Text('إعدادات الخصوصية'),
+                onTap: () => showSoon(context),
+              ),
+              ListTile(
+                leading: Icon(Icons.devices, color: accentOf(context)),
+                title: const Text('الأجهزة المرتبطة'),
+                onTap: () => showSoon(context),
+              ),
+              ListTile(
+                leading: Icon(Icons.logout, color: accentOf(context)),
+                title: const Text('تسجيل الخروج'),
+                onTap: () => signOutAndReset(context),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          Center(
-            child: Text(_name,
-                style:
-                    const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          ),
-          const SizedBox(height: 24),
-          ListTile(
-            leading: Icon(Icons.edit, color: accentOf(context)),
-            title: const Text('تعديل الاسم'),
-            onTap: _editName,
-          ),
-          ListTile(
-            leading: Icon(Icons.photo_camera, color: accentOf(context)),
-            title: const Text('تغيير الصورة'),
-            onTap: () => showSoon(context),
-          ),
-          ListTile(
-            leading: Icon(Icons.privacy_tip, color: accentOf(context)),
-            title: const Text('إعدادات الخصوصية'),
-            onTap: () => showSoon(context),
-          ),
-          ListTile(
-            leading: Icon(Icons.devices, color: accentOf(context)),
-            title: const Text('الأجهزة المرتبطة'),
-            onTap: () => showSoon(context),
-          ),
-          ListTile(
-            leading: Icon(Icons.logout, color: accentOf(context)),
-            title: const Text('تسجيل الخروج'),
-            onTap: () => Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const LoginScreen()),
-                (route) => false),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
