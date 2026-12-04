@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:command_app/core/app_user.dart';
 import 'package:command_app/core/screen_guard.dart';
@@ -15,22 +16,66 @@ class SettingsTab extends StatefulWidget {
 }
 
 class _SettingsTabState extends State<SettingsTab> {
-  void _screenInfo() {
-    showDialog<void>(
+  Widget _option(String title, String sub, bool selected) {
+    return Row(children: [
+      Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off,
+          color: accentOf(context)),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(sub, style: TextStyle(fontSize: 12, color: mutedOf(context))),
+          ],
+        ),
+      ),
+    ]);
+  }
+
+  Future<void> _chooseMode() async {
+    final current = widget.user.screenshotMode;
+    final choice = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => SimpleDialog(
         title: const Text('حماية الشاشة'),
-        content: const Text(
-            'منع لقطات الشاشة وتسجيل الشاشة مفعّل على جهازك.\n\n'
-            'خيار «السماح مع إشعار الطرف الآخر» سيُضاف مع المحادثات في الدفعة القادمة.\n\n'
-            'الحماية لا تمنع تصوير الشاشة بكاميرا أخرى.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('حسناً')),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(ctx).pop('block'),
+            child: _option('منع اللقطات والتسجيل',
+                'شاشة سوداء عند محاولة التصوير', current == 'block'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(ctx).pop('notify'),
+            child: _option('السماح مع إشعار الطرف الآخر',
+                'يظهر للطرف الآخر أنك أخذت لقطة (أندرويد 14 فأعلى)',
+                current == 'notify'),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 8, 24, 8),
+            child: Text(
+                'الحماية لا تمنع تصوير الشاشة بكاميرا أخرى، ولا تؤثر على جهاز الطرف الآخر.',
+                style: TextStyle(fontSize: 12)),
+          ),
         ],
       ),
     );
+    if (choice == null || choice == current || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (choice == 'notify' && !await ScreenGuard.supportsDetection()) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text(
+              'جهازك لا يدعم كشف لقطات الشاشة (يتطلب أندرويد 14)، فبقيت الحماية على المنع')));
+      return;
+    }
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.user.uid)
+          .update({'screenshotMode': choice});
+    } on FirebaseException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('تعذر الحفظ (${e.code})')));
+    }
   }
 
   void _togglePause(bool paused) {
@@ -63,8 +108,10 @@ class _SettingsTabState extends State<SettingsTab> {
           title: const Text('حماية الشاشة'),
           subtitle: Text(paused
               ? 'موقوفة مؤقتاً (للاختبار)'
-              : 'منع لقطات الشاشة وتسجيلها (مفعّل)'),
-          onTap: _screenInfo,
+              : (widget.user.screenshotMode == 'notify'
+                  ? 'السماح مع إشعار الطرف الآخر'
+                  : 'منع اللقطات والتسجيل')),
+          onTap: _chooseMode,
         ),
         SwitchListTile(
           secondary: Icon(Icons.bug_report_outlined, color: accentOf(context)),

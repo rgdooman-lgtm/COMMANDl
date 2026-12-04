@@ -8,6 +8,7 @@ import 'package:command_app/firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: firebaseOptions);
+  ScreenGuard.init();
   await ScreenGuard.setSecure(true);
   runApp(const CommandApp());
 }

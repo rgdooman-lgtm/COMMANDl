@@ -6,6 +6,7 @@ import 'package:command_app/core/crypto_service.dart';
 import 'package:command_app/core/screen_guard.dart';
 import 'package:command_app/core/theme.dart';
 import 'package:command_app/core/widgets.dart';
+import 'package:command_app/features/chat/chat_screen.dart';
 import 'package:command_app/features/profile/profile_screen.dart';
 import 'package:command_app/features/settings/settings_screen.dart';
 
@@ -43,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final secure =
         widget.user.screenshotMode != 'notify' && !ScreenGuard.paused.value;
     ScreenGuard.setSecure(secure);
+    ScreenGuard.watch(widget.user.screenshotMode == 'notify');
   }
 
   Future<void> _start() async {
@@ -108,9 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _body() {
     switch (_index) {
       case 0:
-        return const _EmptyTab(
-            icon: Icons.chat_bubble_outline,
-            text: 'لا توجد محادثات بعد\nالمحادثات المشفرة تأتي في الدفعة القادمة');
+        return const ChatsTab();
       case 1:
         return const _ContactsTab();
       case 2:
@@ -260,10 +260,13 @@ class _ContactsTabState extends State<_ContactsTab> {
                               ? 'مفتاح التشفير غير جاهز'
                               : 'مفتاح التشفير جاهز',
                           style: TextStyle(color: mutedOf(context))),
-                      onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content: Text(
-                                  'المحادثات المشفرة تأتي في الدفعة القادمة'))),
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => ChatScreen(
+                              peerUid: d.id,
+                              peerName: ((d.data()['name'] ?? '') as String)
+                                      .isEmpty
+                                  ? 'مستخدم'
+                                  : d.data()['name'] as String))),
                     ),
                 ],
               );
