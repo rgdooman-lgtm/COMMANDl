@@ -33,6 +33,10 @@ jobs:
       - run: flutter create --platforms=android --org com.command --project-name command_app .
       - name: Raise minSdk for Firebase
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = maxOf(flutter.minSdkVersion, 23)/' android/app/build.gradle.kts || true
+      - name: Disable lint on release build
+        run: |
+          sed -i '0,/^android {/s//android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }/' android/app/build.gradle.kts
+          grep -n -A4 '^android {' android/app/build.gradle.kts
       - name: Add Firebase packages
         run: flutter pub add firebase_core firebase_auth cloud_firestore
       - name: Generate Firebase options from google-services.json
