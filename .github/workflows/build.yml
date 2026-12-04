@@ -9,7 +9,7 @@ jobs:
         run: |
           mkdir -p lib/core lib/features/auth lib/features/home lib/features/chat lib/features/profile lib/features/settings lib/features/admin assets
           mv main.dart lib/main.dart
-          mv theme.dart widgets.dart app_user.dart lib/core/
+          mv theme.dart widgets.dart app_user.dart crypto_service.dart screen_guard.dart lib/core/
           mv login_screen.dart account_gate.dart lib/features/auth/
           mv home_screen.dart lib/features/home/
           mv chat_screen.dart lib/features/chat/
@@ -31,14 +31,48 @@ jobs:
         with:
           channel: stable
       - run: flutter create --platforms=android --org com.command --project-name command_app .
+      - name: Add screen protection (Android)
+        run: |
+          F=$(find android/app/src/main -name MainActivity.kt | head -n 1)
+          PKG=$(grep -m1 '^package' "$F")
+          printf '%s\n\n' "$PKG" > "$F"
+          cat >> "$F" <<'EOF'
+          import android.view.WindowManager
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+
+          class MainActivity : FlutterActivity() {
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/screen")
+                      .setMethodCallHandler { call, result ->
+                          if (call.method == "setSecure") {
+                              val secure = call.argument<Boolean>("secure") ?: true
+                              runOnUiThread {
+                                  if (secure) {
+                                      window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                  } else {
+                                      window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                  }
+                              }
+                              result.success(null)
+                          } else {
+                              result.notImplemented()
+                          }
+                      }
+              }
+          }
+          EOF
+          cat "$F"
       - name: Raise minSdk for Firebase
-        run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = maxOf(flutter.minSdkVersion, 23)/' android/app/build.gradle.kts || true
+        run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = maxOf(flutter.minSdkVersion, 24)/' android/app/build.gradle.kts || true
       - name: Disable lint on release build
         run: |
           sed -i '0,/^android {/s//android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }/' android/app/build.gradle.kts
           grep -n -A4 '^android {' android/app/build.gradle.kts
       - name: Add Firebase packages
-        run: flutter pub add firebase_core firebase_auth cloud_firestore
+        run: flutter pub add firebase_core firebase_auth cloud_firestore cryptography flutter_secure_storage
       - name: Generate Firebase options from google-services.json
         run: |
           test -f google-services.json || (echo "google-services.json missing" && exit 1)
