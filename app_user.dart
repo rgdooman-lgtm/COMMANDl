@@ -8,6 +8,8 @@ class AppUser {
   final String name;
   final String role; // admin | member
   final String status; // active | pending | suspended
+  final String publicKey;
+  final String screenshotMode; // block | notify
 
   const AppUser({
     required this.uid,
@@ -15,6 +17,8 @@ class AppUser {
     required this.name,
     required this.role,
     required this.status,
+    this.publicKey = '',
+    this.screenshotMode = 'block',
   });
 
   factory AppUser.fromMap(String uid, Map<String, dynamic> d) {
@@ -24,6 +28,8 @@ class AppUser {
       name: (d['name'] ?? '') as String,
       role: (d['role'] ?? 'member') as String,
       status: (d['status'] ?? 'pending') as String,
+      publicKey: (d['publicKey'] ?? '') as String,
+      screenshotMode: (d['screenshotMode'] ?? 'block') as String,
     );
   }
 

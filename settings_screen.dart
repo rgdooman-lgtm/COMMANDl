@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:command_app/core/app_user.dart';
+import 'package:command_app/core/screen_guard.dart';
 import 'package:command_app/core/theme.dart';
 import 'package:command_app/core/widgets.dart';
 import 'package:command_app/features/admin/admin_screen.dart';
@@ -14,9 +15,34 @@ class SettingsTab extends StatefulWidget {
 }
 
 class _SettingsTabState extends State<SettingsTab> {
+  void _screenInfo() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حماية الشاشة'),
+        content: const Text(
+            'منع لقطات الشاشة وتسجيل الشاشة مفعّل على جهازك.\n\n'
+            'خيار «السماح مع إشعار الطرف الآخر» سيُضاف مع المحادثات في الدفعة القادمة.\n\n'
+            'الحماية لا تمنع تصوير الشاشة بكاميرا أخرى.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('حسناً')),
+        ],
+      ),
+    );
+  }
+
+  void _togglePause(bool paused) {
+    ScreenGuard.paused.value = paused;
+    ScreenGuard.setSecure(!paused && widget.user.screenshotMode != 'notify');
+    setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = themeMode.value == ThemeMode.dark;
+    final paused = ScreenGuard.paused.value;
     return ListView(
       children: [
         ListTile(
@@ -31,6 +57,21 @@ class _SettingsTabState extends State<SettingsTab> {
           value: isDark,
           onChanged: (v) => setState(
               () => themeMode.value = v ? ThemeMode.dark : ThemeMode.light),
+        ),
+        ListTile(
+          leading: Icon(Icons.screen_lock_portrait, color: accentOf(context)),
+          title: const Text('حماية الشاشة'),
+          subtitle: Text(paused
+              ? 'موقوفة مؤقتاً (للاختبار)'
+              : 'منع لقطات الشاشة وتسجيلها (مفعّل)'),
+          onTap: _screenInfo,
+        ),
+        SwitchListTile(
+          secondary: Icon(Icons.bug_report_outlined, color: accentOf(context)),
+          title: const Text('إيقاف الحماية مؤقتاً للاختبار'),
+          subtitle: const Text('تعود الحماية عند إعادة تشغيل التطبيق'),
+          value: paused,
+          onChanged: _togglePause,
         ),
         ListTile(
           leading: Icon(Icons.notifications, color: accentOf(context)),

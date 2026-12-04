@@ -55,7 +55,17 @@ class AdminUsersScreen extends StatelessWidget {
                         ? null
                         : PopupMenuButton<String>(
                             tooltip: 'إجراءات',
-                            onSelected: (v) => d.reference.update({'status': v}),
+                            onSelected: (v) async {
+                              await d.reference.update({'status': v});
+                              if (v == 'suspended') {
+                                try {
+                                  await FirebaseFirestore.instance
+                                      .collection('directory')
+                                      .doc(d.id)
+                                      .delete();
+                                } catch (_) {}
+                              }
+                            },
                             itemBuilder: (_) => const [
                               PopupMenuItem(
                                   value: 'active', child: Text('تفعيل / قبول')),
