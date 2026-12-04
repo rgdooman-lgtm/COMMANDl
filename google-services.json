@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1093542055024",
+    "project_id": "command-app-7aaf3",
+    "storage_bucket": "command-app-7aaf3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1093542055024:android:7297b5f0be467f868438b5",
+        "android_client_info": {
+          "package_name": "com.command.command_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDKUFtrBC3ObPevK8YPbV2mJEinVw6GcVI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
