@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'core/theme.dart';
-import 'features/screens.dart';
+import 'package:command_app/core/theme.dart';
+import 'package:command_app/features/auth/login_screen.dart';
 
 void main() => runApp(const CommandApp());
 
@@ -9,13 +9,20 @@ class CommandApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'COMMAND',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      builder: (context, child) =>
-          Directionality(textDirection: TextDirection.rtl, child: child!),
-      home: const LoginScreen(),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: themeMode,
+      builder: (context, mode, _) {
+        return MaterialApp(
+          title: 'COMMAND',
+          debugShowCheckedModeBanner: false,
+          theme: buildLightTheme(),
+          darkTheme: buildDarkTheme(),
+          themeMode: mode,
+          builder: (context, child) =>
+              Directionality(textDirection: TextDirection.rtl, child: child!),
+          home: const LoginScreen(),
+        );
+      },
     );
   }
 }

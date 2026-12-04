@@ -9,27 +9,43 @@ class AppColors {
   static const muted = Color(0xFFB5BBA6);
 }
 
-ThemeData buildTheme() {
+/// الوضع الحالي (ليلي/نهاري). يتغير من شاشة الإعدادات.
+final ValueNotifier<ThemeMode> themeMode = ValueNotifier(ThemeMode.dark);
+
+bool _isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
+
+Color mutedOf(BuildContext c) =>
+    _isDark(c) ? AppColors.muted : const Color(0xFF5A604D);
+
+Color accentOf(BuildContext c) =>
+    _isDark(c) ? AppColors.gold : const Color(0xFF8A6D1E);
+
+ThemeData _build({
+  required Brightness brightness,
+  required Color background,
+  required Color surface,
+}) {
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
-    scaffoldBackgroundColor: AppColors.charcoal,
-    colorScheme: const ColorScheme.dark(
+    brightness: brightness,
+    scaffoldBackgroundColor: background,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: AppColors.olive,
+      brightness: brightness,
+    ).copyWith(
       primary: AppColors.olive,
       onPrimary: Colors.white,
       secondary: AppColors.gold,
-      surface: AppColors.surface,
+      surface: surface,
     ),
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.oliveDark,
       foregroundColor: Colors.white,
     ),
-    navigationBarTheme: const NavigationBarThemeData(
-      backgroundColor: AppColors.surface,
-    ),
+    navigationBarTheme: NavigationBarThemeData(backgroundColor: surface),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: AppColors.surface,
+      fillColor: surface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: AppColors.olive),
@@ -37,3 +53,15 @@ ThemeData buildTheme() {
     ),
   );
 }
+
+ThemeData buildDarkTheme() => _build(
+      brightness: Brightness.dark,
+      background: AppColors.charcoal,
+      surface: AppColors.surface,
+    );
+
+ThemeData buildLightTheme() => _build(
+      brightness: Brightness.light,
+      background: const Color(0xFFF4F5F0),
+      surface: Colors.white,
+    );
