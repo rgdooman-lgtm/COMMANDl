@@ -9,13 +9,13 @@ jobs:
         run: |
           mkdir -p lib/core lib/features/auth lib/features/home lib/features/chat lib/features/profile lib/features/settings lib/features/admin assets
           mv main.dart lib/main.dart
-          mv theme.dart widgets.dart lib/core/
-          mv login_screen.dart lib/features/auth/
+          mv theme.dart widgets.dart app_user.dart lib/core/
+          mv login_screen.dart account_gate.dart lib/features/auth/
           mv home_screen.dart lib/features/home/
           mv chat_screen.dart lib/features/chat/
           mv profile_screen.dart lib/features/profile/
           mv settings_screen.dart lib/features/settings/
-          mv admin_screen.dart lib/features/admin/
+          mv admin_screen.dart admin_users_screen.dart lib/features/admin/
           mv logo.jpg assets/logo.jpg
           which convert || (sudo apt-get update && sudo apt-get install -y imagemagick)
           convert assets/logo.jpg -resize 1024x1024 assets/icon.png
@@ -31,6 +31,18 @@ jobs:
         with:
           channel: stable
       - run: flutter create --platforms=android --org com.command --project-name command_app .
+      - name: Raise minSdk for Firebase
+        run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = maxOf(flutter.minSdkVersion, 23)/' android/app/build.gradle.kts || true
+      - name: Add Firebase packages
+        run: flutter pub add firebase_core firebase_auth cloud_firestore
+      - name: Generate Firebase options from google-services.json
+        run: |
+          test -f google-services.json || (echo "google-services.json missing" && exit 1)
+          KEY=$(jq -r '.client[0].api_key[0].current_key' google-services.json)
+          APPID=$(jq -r '.client[0].client_info.mobilesdk_app_id' google-services.json)
+          SENDER=$(jq -r '.project_info.project_number' google-services.json)
+          PROJECT=$(jq -r '.project_info.project_id' google-services.json)
+          printf "import 'package:firebase_core/firebase_core.dart';\n\nconst firebaseOptions = FirebaseOptions(\n  apiKey: '%s',\n  appId: '%s',\n  messagingSenderId: '%s',\n  projectId: '%s',\n);\n" "$KEY" "$APPID" "$SENDER" "$PROJECT" > lib/firebase_options.dart
       - run: flutter pub get
       - run: dart run flutter_launcher_icons
       - run: flutter build apk --release
