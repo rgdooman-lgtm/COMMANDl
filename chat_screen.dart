@@ -1,10 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cryptography/cryptography.dart';
+import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:command_app/core/crypto_service.dart';
 import 'package:command_app/core/screen_guard.dart';
 import 'package:command_app/core/theme.dart';
+import 'package:command_app/features/chat/stickers.dart';
+
+enum _Panel { none, emoji, stickers }
 
 String chatIdFor(String a, String b) {
   final list = [a, b]..sort();
@@ -137,6 +141,7 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _peerPub;
   bool _keyChanged = false;
   bool _ready = false;
+  _Panel _panel = _Panel.none;
   String? _setupError;
   final Map<String, Future<String>> _decrypted = {};
   final Set<String> _marked = {};
@@ -212,11 +217,55 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
-  Future<void> _send() async {
-    final text = _controller.text.trim();
+  Future<void> _send() => _sendText(_controller.text.trim(), clearInput: true);
+
+  void _togglePanel() {
+    if (_panel == _Panel.none) {
+      FocusScope.of(context).unfocus();
+      setState(() => _panel = _Panel.emoji);
+    } else {
+      setState(() => _panel = _Panel.none);
+    }
+  }
+
+  Widget _panelView() {
+    return SizedBox(
+      height: 300,
+      child: Column(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          TextButton(
+            onPressed: () => setState(() => _panel = _Panel.emoji),
+            child: Text('إيموجي',
+                style: TextStyle(
+                    fontWeight: _panel == _Panel.emoji
+                        ? FontWeight.bold
+                        : FontWeight.normal)),
+          ),
+          TextButton(
+            onPressed: () => setState(() => _panel = _Panel.stickers),
+            child: Text('ملصقات COMMAND',
+                style: TextStyle(
+                    fontWeight: _panel == _Panel.stickers
+                        ? FontWeight.bold
+                        : FontWeight.normal)),
+          ),
+        ]),
+        Expanded(
+          child: _panel == _Panel.emoji
+              ? EmojiPicker(textEditingController: _controller)
+              : StickerPicker(onPick: (s) {
+                  setState(() => _panel = _Panel.none);
+                  _sendText('sticker:${s.id}');
+                }),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _sendText(String text, {bool clearInput = false}) async {
     final key = _key;
     if (text.isEmpty || key == null || _keyChanged) return;
-    _controller.clear();
+    if (clearInput) _controller.clear();
     try {
       final enc = await CryptoService.encryptText(
           key: key, chatId: _chatId, senderId: _me, plain: text);
@@ -354,8 +403,14 @@ class _ChatScreenState extends State<ChatScreen> {
     } else {
       content = FutureBuilder<String>(
         future: _decryptDoc(doc.id, d),
-        builder: (context, snap) =>
-            Text(snap.data ?? '...', style: TextStyle(color: fg)),
+        builder: (context, snap) {
+          final t = snap.data ?? '...';
+          if (t.startsWith('sticker:')) {
+            final s = stickerById(t.substring(8));
+            if (s != null) return StickerView(sticker: s, size: 120);
+          }
+          return Text(t, style: TextStyle(color: fg));
+        },
       );
     }
 
@@ -502,27 +557,45 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ),
                     SafeArea(
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _controller,
-                                enabled: !_keyChanged,
-                                decoration: const InputDecoration(
-                                    hintText: 'اكتب رسالة'),
-                                onSubmitted: (_) => _send(),
-                              ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Row(
+                              children: [
+                                IconButton(
+                                  tooltip: 'إيموجي وملصقات',
+                                  icon: Icon(_panel == _Panel.none
+                                      ? Icons.emoji_emotions_outlined
+                                      : Icons.keyboard),
+                                  onPressed: _keyChanged ? null : _togglePanel,
+                                ),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _controller,
+                                    enabled: !_keyChanged,
+                                    onTap: () {
+                                      if (_panel != _Panel.none) {
+                                        setState(() => _panel = _Panel.none);
+                                      }
+                                    },
+                                    decoration: const InputDecoration(
+                                        hintText: 'اكتب رسالة'),
+                                    onSubmitted: (_) => _send(),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                IconButton.filled(
+                                  tooltip: 'إرسال',
+                                  onPressed: _keyChanged ? null : _send,
+                                  icon: const Icon(Icons.send),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            IconButton.filled(
-                              tooltip: 'إرسال',
-                              onPressed: _keyChanged ? null : _send,
-                              icon: const Icon(Icons.send),
-                            ),
-                          ],
-                        ),
+                          ),
+                          if (_panel != _Panel.none) _panelView(),
+                        ],
                       ),
                     ),
                   ],
