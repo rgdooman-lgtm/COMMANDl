@@ -7,12 +7,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Arrange files
         run: |
-          mkdir -p lib/core lib/features/auth lib/features/home lib/features/chat lib/features/profile lib/features/settings lib/features/admin assets
+          mkdir -p lib/core lib/features/auth lib/features/home lib/features/chat lib/features/profile lib/features/settings lib/features/admin lib/features/groups assets
           mv main.dart lib/main.dart
-          mv theme.dart widgets.dart app_user.dart crypto_service.dart screen_guard.dart lib/core/
+          mv theme.dart widgets.dart app_user.dart crypto_service.dart screen_guard.dart group_service.dart lib/core/
           mv login_screen.dart account_gate.dart lib/features/auth/
           mv home_screen.dart lib/features/home/
           mv chat_screen.dart stickers.dart lib/features/chat/
+          mv group_screens.dart lib/features/groups/
           mv profile_screen.dart lib/features/profile/
           mv settings_screen.dart lib/features/settings/
           mv admin_screen.dart admin_users_screen.dart lib/features/admin/
