@@ -7,6 +7,7 @@ import 'package:command_app/core/screen_guard.dart';
 import 'package:command_app/core/theme.dart';
 import 'package:command_app/core/widgets.dart';
 import 'package:command_app/features/chat/chat_screen.dart';
+import 'package:command_app/features/groups/group_screens.dart';
 import 'package:command_app/features/profile/profile_screen.dart';
 import 'package:command_app/features/settings/settings_screen.dart';
 
@@ -114,9 +115,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case 1:
         return const _ContactsTab();
       case 2:
-        return const _EmptyTab(
-            icon: Icons.groups_outlined,
-            text: 'المجموعات المشفرة تأتي لاحقاً');
+        return const GroupsTab();
       default:
         return SettingsTab(user: widget.user);
     }

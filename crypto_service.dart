@@ -91,6 +91,58 @@ class CryptoService {
     return utf8.decode(clear);
   }
 
+  // ===== مفاتيح المجموعات =====
+
+  static Future<SecretKey> newGroupKey() => _aes.newSecretKey();
+
+  static Future<SecretKey> _pairKey(
+      String myUid, String peerPub, String salt, String info) async {
+    final pair = await _loadOrCreate(myUid);
+    final peer =
+        SimplePublicKey(base64Decode(peerPub), type: KeyPairType.x25519);
+    final shared =
+        await _x25519.sharedSecretKey(keyPair: pair, remotePublicKey: peer);
+    final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
+    return hkdf.deriveKey(
+      secretKey: shared,
+      nonce: utf8.encode(salt),
+      info: utf8.encode(info),
+    );
+  }
+
+  /// يغلّف مفتاح المجموعة بحيث لا يفتحه إلا العضو المقصود.
+  static Future<String> wrapGroupKey({
+    required String myUid,
+    required String memberUid,
+    required String memberPub,
+    required String gid,
+    required int version,
+    required SecretKey groupKey,
+  }) async {
+    final k = await _pairKey(
+        myUid, memberPub, 'group:$gid', 'command-group-wrap-v1');
+    final bytes = await groupKey.extractBytes();
+    final box = await _aes.encrypt(bytes,
+        secretKey: k, aad: utf8.encode('$gid|$version|$memberUid'));
+    return base64Encode(box.concatenation());
+  }
+
+  static Future<SecretKey> unwrapGroupKey({
+    required String myUid,
+    required String wrapperPub,
+    required String gid,
+    required int version,
+    required String wrapped,
+  }) async {
+    final k = await _pairKey(
+        myUid, wrapperPub, 'group:$gid', 'command-group-wrap-v1');
+    final box = SecretBox.fromConcatenation(base64Decode(wrapped),
+        nonceLength: 12, macLength: 16);
+    final bytes = await _aes.decrypt(box,
+        secretKey: k, aad: utf8.encode('$gid|$version|$myUid'));
+    return SecretKey(bytes);
+  }
+
   /// رمز الأمان: يجب أن يتطابق عند الطرفين، وإلا فهناك اعتراض أو تغيير مفتاح.
   static Future<String> safetyNumber(String keyA, String keyB) async {
     final list = [keyA, keyB]..sort();
