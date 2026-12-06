@@ -1,5 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:command_app/core/diagnostics.dart';
 import 'package:command_app/core/screen_guard.dart';
 import 'package:command_app/core/theme.dart';
 import 'package:command_app/features/auth/account_gate.dart';
@@ -8,6 +9,7 @@ import 'package:command_app/firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: firebaseOptions);
+  ErrorReporter.install();
   ScreenGuard.init();
   await ScreenGuard.setSecure(true);
   runApp(const CommandApp());

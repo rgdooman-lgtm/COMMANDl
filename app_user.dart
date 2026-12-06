@@ -37,7 +37,20 @@ class AppUser {
   }
 
   bool get isAdmin => role == 'admin';
+  bool get isModerator => role == 'moderator';
+  bool get isStaff => isAdmin || isModerator;
   String get displayName => name.isEmpty ? 'مستخدم' : name;
+}
+
+String roleLabel(String r) {
+  switch (r) {
+    case 'admin':
+      return 'مدير';
+    case 'moderator':
+      return 'مشرف';
+    default:
+      return 'عضو';
+  }
 }
 
 String statusLabel(String s) {

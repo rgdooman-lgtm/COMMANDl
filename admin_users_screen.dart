@@ -2,13 +2,19 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:command_app/core/app_user.dart';
+import 'package:command_app/core/diagnostics.dart';
 import 'package:command_app/core/theme.dart';
 
 class AdminUsersScreen extends StatelessWidget {
   final String title;
   final bool pendingOnly;
-  const AdminUsersScreen(
-      {super.key, required this.title, this.pendingOnly = false});
+  final bool isAdmin;
+  const AdminUsersScreen({
+    super.key,
+    required this.title,
+    required this.isAdmin,
+    this.pendingOnly = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +46,7 @@ class AdminUsersScreen extends StatelessWidget {
               for (final d in docs)
                 Builder(builder: (context) {
                   final u = AppUser.fromMap(d.id, d.data());
+                  final canAct = d.id != myUid && (isAdmin || u.role == 'member');
                   return ListTile(
                     leading: const CircleAvatar(
                         backgroundColor: AppColors.olive,
@@ -48,22 +55,32 @@ class AdminUsersScreen extends StatelessWidget {
                     subtitle: Directionality(
                       textDirection: TextDirection.ltr,
                       child: Text(
-                          '${u.email} · ${statusLabel(u.status)} · ${u.role}',
+                          '${u.email} · ${statusLabel(u.status)} · ${roleLabel(u.role)}',
                           style: TextStyle(color: mutedOf(context))),
                     ),
-                    trailing: d.id == myUid
+                    trailing: !canAct
                         ? null
                         : PopupMenuButton<String>(
                             tooltip: 'إجراءات',
                             onSelected: (v) async {
-                              await d.reference.update({'status': v});
-                              if (v == 'suspended') {
-                                try {
+                              try {
+                                await d.reference.update({'status': v});
+                                await AdminLog.write(
+                                  v == 'active' ? 'approve_user' : 'suspend_user',
+                                  target: u.email,
+                                );
+                                if (v == 'suspended') {
                                   await FirebaseFirestore.instance
                                       .collection('directory')
                                       .doc(d.id)
                                       .delete();
-                                } catch (_) {}
+                                }
+                              } on FirebaseException catch (e) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                          content: Text('تعذرت العملية (${e.code})')));
+                                }
                               }
                             },
                             itemBuilder: (_) => const [

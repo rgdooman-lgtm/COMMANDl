@@ -131,13 +131,14 @@ class _SettingsTabState extends State<SettingsTab> {
           subtitle: const Text('العربية'),
           onTap: () => showSoon(context),
         ),
-        if (widget.user.isAdmin)
+        if (widget.user.isStaff)
           ListTile(
             leading:
                 Icon(Icons.admin_panel_settings, color: accentOf(context)),
             title: const Text('لوحة الإدارة'),
             onTap: () => Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const AdminScreen())),
+                .push(MaterialPageRoute(
+                    builder: (_) => AdminScreen(user: widget.user))),
           ),
         ListTile(
           leading: Icon(Icons.logout, color: accentOf(context)),

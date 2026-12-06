@@ -659,6 +659,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
               body: const Center(child: Text('لم تعد عضواً في هذه المجموعة')));
         }
         _version = (g['keyVersion'] ?? 1) as int;
+        final disabled = g['disabled'] == true;
         final admins = _strings(g['admins']);
         if (g['needsRotation'] == true && admins.contains(_me)) {
           WidgetsBinding.instance.addPostFrameCallback((_) => _autoRotate(g));
@@ -755,6 +756,18 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                   },
                 ),
               ),
+              if (disabled)
+                Container(
+                  width: double.infinity,
+                  color: const Color(0xFF5A3A00),
+                  padding: const EdgeInsets.all(14),
+                  child: const SafeArea(
+                    child: Text('تم تعطيل هذه المجموعة من قبل الإدارة',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white)),
+                  ),
+                )
+              else
               SafeArea(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
