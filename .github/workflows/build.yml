@@ -9,7 +9,7 @@ jobs:
         run: |
           mkdir -p lib/core lib/features/auth lib/features/home lib/features/chat lib/features/profile lib/features/settings lib/features/admin lib/features/groups assets
           mv main.dart lib/main.dart
-          mv theme.dart widgets.dart app_user.dart crypto_service.dart screen_guard.dart group_service.dart lib/core/
+          mv theme.dart widgets.dart app_user.dart crypto_service.dart screen_guard.dart group_service.dart message_payload.dart lib/core/
           mv login_screen.dart account_gate.dart lib/features/auth/
           mv home_screen.dart lib/features/home/
           mv chat_screen.dart stickers.dart lib/features/chat/
@@ -104,7 +104,7 @@ jobs:
           sed -i '0,/^android {/s//android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }/' android/app/build.gradle.kts
           grep -n -A4 '^android {' android/app/build.gradle.kts
       - name: Add Firebase packages
-        run: flutter pub add firebase_core firebase_auth cloud_firestore cryptography flutter_secure_storage emoji_picker_flutter
+        run: flutter pub add firebase_core firebase_auth cloud_firestore cryptography flutter_secure_storage emoji_picker_flutter image_picker
       - name: Generate Firebase options from google-services.json
         run: |
           test -f google-services.json || (echo "google-services.json missing" && exit 1)
