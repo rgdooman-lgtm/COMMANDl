@@ -104,7 +104,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'name': widget.user.name,
         'publicKey': pub,
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      }, SetOptions(merge: true));
     } catch (_) {}
   }
 
@@ -248,9 +248,8 @@ class _ContactsTabState extends State<_ContactsTab> {
                 children: [
                   for (final d in docs)
                     ListTile(
-                      leading: const CircleAvatar(
-                          backgroundColor: AppColors.olive,
-                          child: Icon(Icons.person, color: Colors.white)),
+                      leading: AvatarCircle(
+                          avatar: (d.data()['avatar'] ?? '') as String),
                       title: Text(((d.data()['name'] ?? '') as String).isEmpty
                           ? 'مستخدم'
                           : d.data()['name'] as String),

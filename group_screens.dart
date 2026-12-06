@@ -5,6 +5,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:command_app/core/crypto_service.dart';
 import 'package:command_app/core/group_service.dart';
+import 'package:command_app/core/message_payload.dart';
+import 'package:command_app/core/widgets.dart';
 import 'package:command_app/core/theme.dart';
 import 'package:command_app/features/chat/stickers.dart';
 
@@ -240,6 +242,14 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   Map<String, String> _names = {};
   final Map<String, Future<String>> _decrypted = {};
   _GPanel _panel = _GPanel.none;
+  String? _replyId;
+  String _replyBy = '';
+  String _replyPreview = '';
+  DocumentReference<Map<String, dynamic>>? _editRef;
+  Payload? _editOriginal;
+  int _editVersion = 1;
+  bool _searching = false;
+  String _query = '';
   int _version = 1;
   bool _rotateTried = false;
 
@@ -271,7 +281,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   }
 
   Future<String> _decryptDoc(String id, Map<String, dynamic> d) {
-    return _decrypted.putIfAbsent(id, () async {
+    return _decrypted.putIfAbsent('$id|${(d['ciphertext'] ?? '').hashCode}',
+        () async {
       try {
         final version = (d['keyVersion'] ?? 1) as int;
         final key = await GroupService.keyFor(widget.gid, version);
@@ -290,16 +301,210 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     });
   }
 
-  Future<void> _send() => _sendText(_controller.text.trim(), clear: true);
+  Future<void> _send() {
+    if (_editRef != null) return _submitEdit();
+    return _sendText(_controller.text.trim(), clear: true);
+  }
+
+  String get _replyName => _replyBy == _me ? 'أنت' : _nameOf(_replyBy);
 
   Future<void> _sendText(String text, {bool clear = false}) async {
     if (text.isEmpty) return;
     if (clear) _controller.clear();
+    final payload = Payload(text,
+            replyId: _replyId,
+            replyBy: _replyId == null ? null : _replyBy,
+            replyPreview: _replyId == null ? null : _replyPreview)
+        .encode();
+    if (_replyId != null && mounted) setState(() => _replyId = null);
     try {
-      await GroupService.sendText(widget.gid, _version, text);
+      await GroupService.sendText(widget.gid, _version, payload);
     } catch (e) {
       if (mounted) _snack(context, 'تعذر الإرسال: $e');
     }
+  }
+
+  void _startReply(QueryDocumentSnapshot<Map<String, dynamic>> doc, Payload p) {
+    setState(() {
+      _replyId = doc.id;
+      _replyBy = (doc.data()['senderId'] ?? '') as String;
+      _replyPreview = previewOf(p.text);
+      _editRef = null;
+      _editOriginal = null;
+    });
+  }
+
+  void _startEdit(QueryDocumentSnapshot<Map<String, dynamic>> doc, Payload p) {
+    setState(() {
+      _editRef = doc.reference;
+      _editOriginal = p;
+      _editVersion = (doc.data()['keyVersion'] ?? 1) as int;
+      _replyId = null;
+    });
+    _controller.text = p.text;
+  }
+
+  void _cancelCompose() {
+    final wasEditing = _editRef != null;
+    setState(() {
+      _replyId = null;
+      _editRef = null;
+      _editOriginal = null;
+    });
+    if (wasEditing) _controller.clear();
+  }
+
+  Future<void> _submitEdit() async {
+    final ref = _editRef;
+    final original = _editOriginal;
+    final text = _controller.text.trim();
+    if (ref == null || original == null || text.isEmpty) return;
+    try {
+      final key = await GroupService.keyFor(widget.gid, _editVersion);
+      if (key == null) throw 'لا تملك مفتاح هذه الرسالة';
+      final payload = Payload(text,
+              replyId: original.replyId,
+              replyBy: original.replyBy,
+              replyPreview: original.replyPreview)
+          .encode();
+      final enc = await CryptoService.encryptText(
+          key: key, chatId: widget.gid, senderId: _me, plain: payload);
+      await ref.update({'ciphertext': enc, 'edited': true});
+      _controller.clear();
+      if (mounted) {
+        setState(() {
+          _editRef = null;
+          _editOriginal = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) _snack(context, 'تعذر التعديل: $e');
+    }
+  }
+
+  Future<void> _messageMenu(
+      QueryDocumentSnapshot<Map<String, dynamic>> doc, bool mine) async {
+    final raw = await _decryptDoc(doc.id, doc.data());
+    final p = Payload.decode(raw);
+    final canEdit = mine && !p.text.startsWith('sticker:');
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.reply),
+              title: const Text('رد'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _startReply(doc, p);
+              },
+            ),
+            if (canEdit)
+              ListTile(
+                leading: const Icon(Icons.edit),
+                title: const Text('تعديل'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _startEdit(doc, p);
+                },
+              ),
+            if (mine)
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('حذف عند الجميع'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _deleteForAll(doc.reference);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _filterDocs(
+      List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) async {
+    final q = _query.toLowerCase();
+    final out = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+    for (final d in docs) {
+      final data = d.data();
+      if (data['deleted'] == true) continue;
+      final raw = await _decryptDoc(d.id, data);
+      if (Payload.decode(raw).text.toLowerCase().contains(q)) out.add(d);
+    }
+    return out;
+  }
+
+  Widget _composeBanner() {
+    final editing = _editRef != null;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: AppColors.olive.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(10),
+        border: const BorderDirectional(
+            start: BorderSide(color: AppColors.gold, width: 3)),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(editing ? 'تعديل الرسالة' : 'رد على $_replyName',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      color: AppColors.gold)),
+              if (!editing)
+                Text(_replyPreview,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: mutedOf(context))),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'إلغاء',
+          icon: const Icon(Icons.close),
+          onPressed: _cancelCompose,
+        ),
+      ]),
+    );
+  }
+
+  Widget _quote(Payload p, Color fg) {
+    if (p.replyId == null) return const SizedBox.shrink();
+    final who = p.replyBy == _me ? 'أنت' : _nameOf(p.replyBy ?? '');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(8),
+        border: const BorderDirectional(
+            start: BorderSide(color: AppColors.gold, width: 3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(who,
+              style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.gold)),
+          Text(p.replyPreview ?? '',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: fg)),
+        ],
+      ),
+    );
   }
 
   Future<void> _deleteForAll(DocumentReference<Map<String, dynamic>> ref) async {
@@ -382,12 +587,16 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       content = FutureBuilder<String>(
         future: _decryptDoc(doc.id, d),
         builder: (context, snap) {
-          final t = snap.data ?? '...';
-          if (t.startsWith('sticker:')) {
-            final s = stickerById(t.substring(8));
-            if (s != null) return StickerView(sticker: s, size: 120);
+          final p = Payload.decode(snap.data ?? '...');
+          Widget body = Text(p.text, style: TextStyle(color: fg));
+          if (p.text.startsWith('sticker:')) {
+            final s = stickerById(p.text.substring(8));
+            if (s != null) body = StickerView(sticker: s, size: 120);
           }
-          return Text(t, style: TextStyle(color: fg));
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [_quote(p, fg), body],
+          );
         },
       );
     }
@@ -397,21 +606,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           ? AlignmentDirectional.centerEnd
           : AlignmentDirectional.centerStart,
       child: GestureDetector(
-        onLongPress: (mine && !deleted)
-            ? () => showModalBottomSheet<void>(
-                  context: context,
-                  builder: (ctx) => SafeArea(
-                    child: ListTile(
-                      leading: const Icon(Icons.delete_outline),
-                      title: const Text('حذف عند الجميع'),
-                      onTap: () {
-                        Navigator.of(ctx).pop();
-                        _deleteForAll(doc.reference);
-                      },
-                    ),
-                  ),
-                )
-            : null,
+        onLongPress: deleted ? null : () => _messageMenu(doc, mine),
         child: Container(
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -433,9 +628,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
               content,
               const SizedBox(height: 4),
               Text(
-                  ts == null
-                      ? ''
-                      : TimeOfDay.fromDateTime(ts.toDate()).format(context),
+                  '${d['edited'] == true ? 'معدّلة  ' : ''}${ts == null ? '' : TimeOfDay.fromDateTime(ts.toDate()).format(context)}',
                   style: TextStyle(
                       fontSize: 11, color: fg.withValues(alpha: 0.75))),
             ],
@@ -472,12 +665,32 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         }
         return Scaffold(
           appBar: AppBar(
-            title: Row(children: [
-              Flexible(child: Text((g['name'] ?? '') as String)),
-              const SizedBox(width: 6),
-              const Icon(Icons.lock, size: 16, color: AppColors.gold),
-            ]),
+            title: _searching
+                ? TextField(
+                    autofocus: true,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(
+                        hintText: 'بحث في المجموعة',
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none),
+                    onChanged: (v) => setState(() => _query = v.trim()),
+                  )
+                : Row(children: [
+                    Flexible(child: Text((g['name'] ?? '') as String)),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.lock, size: 16, color: AppColors.gold),
+                  ]),
             actions: [
+              IconButton(
+                tooltip: _searching ? 'إغلاق البحث' : 'بحث',
+                icon: Icon(_searching ? Icons.close : Icons.search),
+                onPressed: () => setState(() {
+                  _searching = !_searching;
+                  _query = '';
+                }),
+              ),
               IconButton(
                 tooltip: 'معلومات المجموعة',
                 icon: const Icon(Icons.info_outline),
@@ -509,11 +722,35 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                             style: TextStyle(color: mutedOf(context))),
                       ));
                     }
-                    return ListView.builder(
-                      reverse: true,
-                      padding: const EdgeInsets.all(16),
-                      itemCount: docs.length,
-                      itemBuilder: (context, i) => _bubble(docs[i]),
+                    if (_query.isEmpty) {
+                      return ListView.builder(
+                        reverse: true,
+                        padding: const EdgeInsets.all(16),
+                        itemCount: docs.length,
+                        itemBuilder: (context, i) => _bubble(docs[i]),
+                      );
+                    }
+                    return FutureBuilder<
+                        List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
+                      future: _filterDocs(docs),
+                      builder: (context, fs) {
+                        final shown = fs.data;
+                        if (shown == null) {
+                          return const Center(
+                              child: CircularProgressIndicator());
+                        }
+                        if (shown.isEmpty) {
+                          return Center(
+                              child: Text('لا نتائج',
+                                  style: TextStyle(color: mutedOf(context))));
+                        }
+                        return ListView.builder(
+                          reverse: true,
+                          padding: const EdgeInsets.all(16),
+                          itemCount: shown.length,
+                          itemBuilder: (context, i) => _bubble(shown[i]),
+                        );
+                      },
                     );
                   },
                 ),
@@ -522,6 +759,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (_replyId != null || _editRef != null) _composeBanner(),
                     Padding(
                       padding: const EdgeInsets.all(10),
                       child: Row(

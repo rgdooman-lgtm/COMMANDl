@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:command_app/core/app_user.dart';
 import 'package:command_app/core/theme.dart';
@@ -51,6 +53,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _pickPhoto() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 256,
+        maxHeight: 256,
+        imageQuality: 60,
+      );
+      if (file == null) return;
+      final b64 = base64Encode(await file.readAsBytes());
+      if (b64.length > 60000) {
+        messenger.showSnackBar(
+            const SnackBar(content: Text('الصورة كبيرة، اختر صورة أصغر')));
+        return;
+      }
+      await _ref.update({'avatar': b64});
+      await FirebaseFirestore.instance
+          .collection('directory')
+          .doc(widget.user.uid)
+          .set({'avatar': b64}, SetOptions(merge: true));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('تعذر تغيير الصورة: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -64,13 +92,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           body: ListView(
             padding: const EdgeInsets.symmetric(vertical: 24),
             children: [
-              const Center(
-                child: CircleAvatar(
-                  radius: 48,
-                  backgroundColor: AppColors.olive,
-                  child: Icon(Icons.person, size: 56, color: Colors.white),
-                ),
-              ),
+              Center(child: AvatarCircle(avatar: user.avatar, radius: 48)),
               const SizedBox(height: 12),
               Center(
                 child: Text(user.displayName,
@@ -94,7 +116,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ListTile(
                 leading: Icon(Icons.photo_camera, color: accentOf(context)),
                 title: const Text('تغيير الصورة'),
-                onTap: () => showSoon(context),
+                onTap: _pickPhoto,
               ),
               ListTile(
                 leading: Icon(Icons.privacy_tip, color: accentOf(context)),
